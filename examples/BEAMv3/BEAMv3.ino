@@ -24,7 +24,7 @@ static constexpr uint32_t kDefaultLogEveryMinutes = 1;
 static constexpr bool kDefaultNewFileOnBoot = false;
 static constexpr uint32_t kDefaultInactivityPeriodSeconds = 40;
 static constexpr char kDefaultDeviceId[] = "001";
-static constexpr char kLibraryVersion[] = "3.0.5";
+static constexpr char kLibraryVersion[] = "3.0.6";
 
 static constexpr uint32_t kUsbSerialSettleMs = 2000;
 static constexpr uint32_t kErrorBlinkMs = 200;
@@ -416,13 +416,18 @@ static bool syncAlarmDue(uint16_t minutes)
 
   if (currentTime >= nextAlarm)
   {
-    gSyncAlarmStartUnix = nextAlarm;
-    if (nextAlarm <= currentTime)
+    // Normal due: advance one interval. Re-base only when still behind after that
+    // (missed multiple intervals or RTC jumped forward).
+    if (currentTime >= nextAlarm + intervalSeconds)
     {
       Serial.println(F("BEAMv3: RTC jump detected — resetting sync alarm"));
       gSyncAlarmStartUnix = currentTime;
-      nextAlarm = gSyncAlarmStartUnix + intervalSeconds;
     }
+    else
+    {
+      gSyncAlarmStartUnix = nextAlarm;
+    }
+    nextAlarm = gSyncAlarmStartUnix + intervalSeconds;
     Serial.printf("BEAMv3: sync alarm due (next at unix %lu)\n",
                   static_cast<unsigned long>(nextAlarm));
     return true;
