@@ -70,102 +70,81 @@ static RTC_DATA_ATTR uint16_t gSyncAlarmIntervalMinutes = 0;
 static volatile bool gBootSeenPress = false;
 static volatile bool gBootProceed = false;
 
-enum class BootPreflightMode : uint8_t
-{
+enum class BootPreflightMode : uint8_t {
   Skip,
   EditorWindow,
   SyncLoop,
 };
 
-struct BootPreflightConfig
-{
+struct BootPreflightConfig {
   BootPreflightMode mode;
   uint32_t budgetMs;
   bool pollEditor;
 };
 
-static void IRAM_ATTR onBootButtonIsr()
-{
-  if (digitalRead(raven::PIN_BOOT_BUTTON) == LOW)
-  {
+static void IRAM_ATTR onBootButtonIsr() {
+  if (digitalRead(raven::PIN_BOOT_BUTTON) == LOW) {
     gBootSeenPress = true;
-  }
-  else if (gBootSeenPress)
-  {
+  } else if (gBootSeenPress) {
     gBootProceed = true;
   }
 }
 
-static void attachBootButtonIsr()
-{
+static void attachBootButtonIsr() {
   pinMode(raven::PIN_BOOT_BUTTON, INPUT_PULLUP);
   gBootSeenPress = false;
   gBootProceed = false;
   attachInterrupt(digitalPinToInterrupt(raven::PIN_BOOT_BUTTON), onBootButtonIsr, CHANGE);
 }
 
-static void detachBootButtonIsr()
-{
+static void detachBootButtonIsr() {
   detachInterrupt(digitalPinToInterrupt(raven::PIN_BOOT_BUTTON));
   gBootSeenPress = false;
   gBootProceed = false;
 }
 
 /// Block until BOOT is not held (active LOW). Safe to call with ISR detached.
-static void ensureBootButtonReleased()
-{
+static void ensureBootButtonReleased() {
   pinMode(raven::PIN_BOOT_BUTTON, INPUT_PULLUP);
-  while (digitalRead(raven::PIN_BOOT_BUTTON) == LOW)
-  {
+  while (digitalRead(raven::PIN_BOOT_BUTTON) == LOW) {
     delay(kBootReleasePollMs);
   }
   delay(kBootReleaseDebounceMs);
 }
 
-static void applyMetaFromDoc(const JsonDocument &doc)
-{
+static void applyMetaFromDoc(const JsonDocument &doc) {
   long v = 0;
-  if (raven::metaGetLong(doc, String("beam.log_every_minutes"), v) && v > 0)
-  {
+  if (raven::metaGetLong(doc, String("beam.log_every_minutes"), v) && v > 0) {
     gLogEveryMinutes = static_cast<uint32_t>(v);
   }
   bool b = false;
-  if (raven::metaGetBool(doc, String("beam.new_file_on_boot"), b))
-  {
+  if (raven::metaGetBool(doc, String("beam.new_file_on_boot"), b)) {
     gNewFileOnBoot = b;
   }
-  if (raven::metaGetLong(doc, String("beam.inactivity_period_seconds"), v) && v > 0)
-  {
+  if (raven::metaGetLong(doc, String("beam.inactivity_period_seconds"), v) && v > 0) {
     gInactivityPeriodSeconds = static_cast<uint32_t>(v);
   }
-  if (raven::metaGetLong(doc, String("beam.sync_every_minutes"), v) && v > 0)
-  {
+  if (raven::metaGetLong(doc, String("beam.sync_every_minutes"), v) && v > 0) {
     gSyncEveryMinutes = static_cast<uint32_t>(v);
   }
-  if (raven::metaGetLong(doc, String("beam.sync_for_seconds"), v) && v > 0)
-  {
+  if (raven::metaGetLong(doc, String("beam.sync_for_seconds"), v) && v > 0) {
     gSyncForSeconds = static_cast<uint32_t>(v);
   }
-  if (raven::metaGetLong(doc, String("beam.randomize_alarm_minutes"), v) && v >= 0)
-  {
+  if (raven::metaGetLong(doc, String("beam.randomize_alarm_minutes"), v) && v >= 0) {
     gRandomizeAlarmMinutes = static_cast<uint32_t>(v);
   }
   String id;
-  if (raven::metaGetString(doc, String("device.id"), id) && id.length() > 0)
-  {
+  if (raven::metaGetString(doc, String("device.id"), id) && id.length() > 0) {
     gDeviceId = id;
   }
-  if (raven::metaGetBool(doc, String("hublink.disable"), b))
-  {
+  if (raven::metaGetBool(doc, String("hublink.disable"), b)) {
     gHublinkDisable = b;
   }
 }
 
-static bool reloadMetaFromSd()
-{
+static bool reloadMetaFromSd() {
   StaticJsonDocument<2048> metaDoc;
-  if (!raven::loadMetaJson(node.sd(), metaDoc, "/meta.json", &Serial))
-  {
+  if (!raven::loadMetaJson(node.sd(), metaDoc, "/meta.json", &Serial)) {
     Serial.println(F("BEAMv3: /meta.json missing or invalid"));
     return false;
   }
@@ -173,13 +152,11 @@ static bool reloadMetaFromSd()
   return true;
 }
 
-static void errorBlinkForever()
-{
+static void errorBlinkForever() {
   pinMode(raven::PIN_LED_GREEN, OUTPUT);
   pinMode(raven::PIN_LED_BLUE, OUTPUT);
   bool greenOn = true;
-  while (true)
-  {
+  while (true) {
     digitalWrite(raven::PIN_LED_GREEN, greenOn ? HIGH : LOW);
     digitalWrite(raven::PIN_LED_BLUE, greenOn ? LOW : HIGH);
     greenOn = !greenOn;
@@ -187,21 +164,17 @@ static void errorBlinkForever()
   }
 }
 
-static bool checkMinBatteryVoltage()
-{
-  if (node.readUsbSense())
-  {
+static bool checkMinBatteryVoltage() {
+  if (node.readUsbSense()) {
     return true;
   }
 
   const raven::BatteryReading batt = node.powerGauge().readSample();
-  if (batt.status != raven::ServiceStatus::Ok || !batt.hasCellReading)
-  {
+  if (batt.status != raven::ServiceStatus::Ok || !batt.hasCellReading) {
     Serial.println(F("BEAMv3: battery voltage unavailable (skip min-voltage gate)"));
     return true;
   }
-  if (batt.voltageV < kMinBatteryVolts)
-  {
+  if (batt.voltageV < kMinBatteryVolts) {
     Serial.print(F("BEAMv3: battery below minimum: "));
     Serial.print(batt.voltageV, 3);
     Serial.print(F(" V (need >= "));
@@ -212,41 +185,34 @@ static bool checkMinBatteryVoltage()
   return true;
 }
 
-static bool initBeamPreEditor()
-{
+static bool initBeamPreEditor() {
   node.beginHardware();
   node.setI2CPowerEnabled(true);
-  if (!node.beginI2C())
-  {
+  if (!node.beginI2C()) {
     Serial.println(F("BEAMv3: beginI2C failed"));
     return false;
   }
   node.rtc().begin();
   node.powerGauge().begin();
-  if (!checkMinBatteryVoltage())
-  {
+  if (!checkMinBatteryVoltage()) {
     return false;
   }
   node.light().begin();
   node.environment().begin();
-  if (!node.sd().begin() || node.sd().cardType() == CARD_NONE)
-  {
+  if (!node.sd().begin() || node.sd().cardType() == CARD_NONE) {
     Serial.println(F("BEAMv3: SD mount failed"));
     return false;
   }
   return true;
 }
 
-static bool finalizeBeamCoreAfterMeta()
-{
-  if (!reloadMetaFromSd())
-  {
+static bool finalizeBeamCoreAfterMeta() {
+  if (!reloadMetaFromSd()) {
     return false;
   }
 
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid())
-  {
+  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid()) {
     Serial.println(F("BEAMv3: RTC not valid"));
     return false;
   }
@@ -263,8 +229,7 @@ static bool finalizeBeamCoreAfterMeta()
   return true;
 }
 
-static bool initBeamLogging()
-{
+static bool initBeamLogging() {
   // Sensors and SD were already initialized in initBeamPreEditor (MetaConfigEditorHold path).
   Serial.println(F("BEAMv3: logging init"));
   Serial.flush();
@@ -272,19 +237,16 @@ static bool initBeamLogging()
   return true;
 }
 
-static void setStatusLeds(bool on)
-{
+static void setStatusLeds(bool on) {
   digitalWrite(raven::PIN_LED_GREEN, on ? HIGH : LOW);
   digitalWrite(raven::PIN_LED_BLUE, on ? HIGH : LOW);
 }
 
-static void blinkStatusLedsNTimes(uint8_t count, uint32_t halfPeriodMs)
-{
+static void blinkStatusLedsNTimes(uint8_t count, uint32_t halfPeriodMs) {
   pinMode(raven::PIN_LED_GREEN, OUTPUT);
   pinMode(raven::PIN_LED_BLUE, OUTPUT);
   setStatusLeds(false);
-  for (uint8_t i = 0; i < count; ++i)
-  {
+  for (uint8_t i = 0; i < count; ++i) {
     delay(halfPeriodMs);
     setStatusLeds(true);
     delay(halfPeriodMs);
@@ -292,16 +254,13 @@ static void blinkStatusLedsNTimes(uint8_t count, uint32_t halfPeriodMs)
   }
 }
 
-static void onTimestampReceived(uint32_t timestamp)
-{
+static void onTimestampReceived(uint32_t timestamp) {
   node.rtc().adjust(DateTime(timestamp));
 }
 
-static bool beginHublinkForBeam()
-{
+static bool beginHublinkForBeam() {
   const String advName = String(F("BEAM")) + gDeviceId;
-  if (!hublink.begin(advName))
-  {
+  if (!hublink.begin(advName)) {
     Serial.println(F("BEAMv3: hublink.begin failed"));
     return false;
   }
@@ -310,66 +269,53 @@ static bool beginHublinkForBeam()
 }
 
 /// Push fresh battery level into Hublink before every sync (node characteristic JSON).
-static void updateHublinkBatteryLevel()
-{
+static void updateHublinkBatteryLevel() {
   const bool usbPresent = node.readUsbSense();
   const raven::BatteryReading battery = node.powerGauge().readSample();
 
-  if (battery.status == raven::ServiceStatus::Ok && battery.hasCellReading &&
-      battery.stateOfChargePct > 0.0f)
-  {
+  if (battery.status == raven::ServiceStatus::Ok && battery.hasCellReading && battery.stateOfChargePct > 0.0f) {
     const int batteryPct = static_cast<int>(battery.stateOfChargePct + 0.5f);
     hublink.setBatteryLevel(static_cast<uint8_t>(constrain(batteryPct, 0, 100)));
     Serial.print(F("BEAMv3: setBatteryLevel from gauge="));
     Serial.println(batteryPct);
-  }
-  else if (usbPresent)
-  {
+  } else if (usbPresent) {
     hublink.setBatteryLevel(100);
     Serial.println(F("BEAMv3: setBatteryLevel fallback=100 (USB present)"));
-  }
-  else
-  {
+  } else {
     hublink.setBatteryLevel(0);
     Serial.println(F("BEAMv3: setBatteryLevel fallback=0 (no USB / no valid gauge)"));
   }
 }
 
 /// Battery refresh + sync — boot gate and logging-loop sync windows.
-static bool runHublinkSyncWindow(uint32_t syncForSeconds)
-{
+static bool runHublinkSyncWindow(uint32_t syncForSeconds) {
   updateHublinkBatteryLevel();
   return hublink.sync(syncForSeconds);
 }
 
-static uint32_t currentUnixTime()
-{
+static uint32_t currentUnixTime() {
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid())
-  {
+  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid()) {
     return rtc.now.unixtime();
   }
   return 0;
 }
 
 /// Spread wake times across devices (Hublink-BEAM randomize_alarm_minutes).
-static void applyRandomWakeDelay()
-{
-  if (gRandomizeAlarmMinutes == 0)
-  {
+static void applyRandomWakeDelay() {
+  if (gRandomizeAlarmMinutes == 0) {
     return;
   }
 
   uint8_t mac[6] = {};
   esp_read_mac(mac, ESP_MAC_BT);
   uint32_t hash = 0;
-  for (int i = 0; i < 6; ++i)
-  {
+  for (int i = 0; i < 6; ++i) {
     hash = hash * 31U + mac[i];
   }
 
   const uint32_t maxDelaySeconds =
-      static_cast<uint32_t>(gRandomizeAlarmMinutes) * 2U * 60U + 1U;
+    static_cast<uint32_t>(gRandomizeAlarmMinutes) * 2U * 60U + 1U;
   const uint32_t delaySeconds = hash % maxDelaySeconds;
   Serial.printf("BEAMv3: random wake delay %lu s (%.1f min)\n",
                 static_cast<unsigned long>(delaySeconds), delaySeconds / 60.0);
@@ -377,19 +323,15 @@ static void applyRandomWakeDelay()
 }
 
 /// Returns true when beam.sync_every_minutes interval has elapsed (legacy Hublink-BEAM alarm()).
-static bool syncAlarmDue(uint16_t minutes)
-{
+static bool syncAlarmDue(uint16_t minutes) {
   const uint32_t currentTime = currentUnixTime();
-  if (currentTime == 0)
-  {
+  if (currentTime == 0) {
     Serial.println(F("BEAMv3: sync alarm skipped — RTC invalid"));
     return false;
   }
 
-  if (minutes > 0)
-  {
-    if (gSyncAlarmStartUnix == 0)
-    {
+  if (minutes > 0) {
+    if (gSyncAlarmStartUnix == 0) {
       gSyncAlarmIntervalMinutes = minutes;
       gSyncAlarmStartUnix = currentTime;
       Serial.printf("BEAMv3: sync alarm armed — every %u min from unix %lu\n",
@@ -397,34 +339,28 @@ static bool syncAlarmDue(uint16_t minutes)
                     static_cast<unsigned long>(gSyncAlarmStartUnix));
       return false;
     }
-    if (gSyncAlarmIntervalMinutes != minutes)
-    {
+    if (gSyncAlarmIntervalMinutes != minutes) {
       gSyncAlarmIntervalMinutes = minutes;
       Serial.printf("BEAMv3: sync alarm interval updated to %u min\n",
                     static_cast<unsigned>(minutes));
     }
   }
 
-  if (gSyncAlarmIntervalMinutes == 0)
-  {
+  if (gSyncAlarmIntervalMinutes == 0) {
     return false;
   }
 
   const uint32_t intervalSeconds =
-      static_cast<uint32_t>(gSyncAlarmIntervalMinutes) * 60U;
+    static_cast<uint32_t>(gSyncAlarmIntervalMinutes) * 60U;
   uint32_t nextAlarm = gSyncAlarmStartUnix + intervalSeconds;
 
-  if (currentTime >= nextAlarm)
-  {
+  if (currentTime >= nextAlarm) {
     // Normal due: advance one interval. Re-base only when still behind after that
     // (missed multiple intervals or RTC jumped forward).
-    if (currentTime >= nextAlarm + intervalSeconds)
-    {
+    if (currentTime >= nextAlarm + intervalSeconds) {
       Serial.println(F("BEAMv3: RTC jump detected — resetting sync alarm"));
       gSyncAlarmStartUnix = currentTime;
-    }
-    else
-    {
+    } else {
       gSyncAlarmStartUnix = nextAlarm;
     }
     nextAlarm = gSyncAlarmStartUnix + intervalSeconds;
@@ -439,29 +375,24 @@ static bool syncAlarmDue(uint16_t minutes)
 }
 
 /// Timer wakes: begin Hublink, sync when alarm due. Power-on: arm alarm only (boot gate synced).
-static void runPeriodicHublinkSyncIfDue(bool isPowerOnReset)
-{
+static void runPeriodicHublinkSyncIfDue(bool isPowerOnReset) {
   const uint16_t syncEveryMinutes = static_cast<uint16_t>(gSyncEveryMinutes);
 
-  if (isPowerOnReset)
-  {
+  if (isPowerOnReset) {
     (void)syncAlarmDue(syncEveryMinutes);
     return;
   }
 
   const bool hublinkReady = beginHublinkForBeam();
-  if (!syncAlarmDue(syncEveryMinutes))
-  {
+  if (!syncAlarmDue(syncEveryMinutes)) {
     return;
   }
 
-  if (gHublinkDisable)
-  {
+  if (gHublinkDisable) {
     Serial.println(F("BEAMv3: periodic sync skipped (hublink.disable=true)"));
     return;
   }
-  if (!hublinkReady)
-  {
+  if (!hublinkReady) {
     Serial.println(F("BEAMv3: periodic sync skipped (hublink.begin failed)"));
     return;
   }
@@ -471,17 +402,13 @@ static void runPeriodicHublinkSyncIfDue(bool isPowerOnReset)
                         : F("BEAMv3: periodic sync failed/timeout"));
 }
 
-static uint8_t batteryBootBlinkCount()
-{
-  if (node.readUsbSense())
-  {
+static uint8_t batteryBootBlinkCount() {
+  if (node.readUsbSense()) {
     return 10;
   }
 
   const raven::BatteryReading batt = node.powerGauge().readSample();
-  if (batt.status != raven::ServiceStatus::Ok || !batt.hasCellReading ||
-      batt.stateOfChargePct <= 0.0f)
-  {
+  if (batt.status != raven::ServiceStatus::Ok || !batt.hasCellReading || batt.stateOfChargePct <= 0.0f) {
     return 10;
   }
 
@@ -489,8 +416,7 @@ static uint8_t batteryBootBlinkCount()
   return static_cast<uint8_t>(constrain((pct + 9) / 10, 1, 10));
 }
 
-static void showBatteryBootIndicator()
-{
+static void showBatteryBootIndicator() {
   pinMode(raven::PIN_LED_GREEN, OUTPUT);
   pinMode(raven::PIN_LED_BLUE, OUTPUT);
 
@@ -501,8 +427,7 @@ static void showBatteryBootIndicator()
 
   const uint8_t blinks = batteryBootBlinkCount();
   Serial.printf("BEAMv3: battery indicator %u blinks\n", static_cast<unsigned>(blinks));
-  for (uint8_t i = 0; i < blinks; ++i)
-  {
+  for (uint8_t i = 0; i < blinks; ++i) {
     setStatusLeds(true);
     delay(kBootBatteryBlinkOnMs);
     setStatusLeds(false);
@@ -513,59 +438,47 @@ static void showBatteryBootIndicator()
 }
 
 /// Path chosen once at boot from hublink.disable + USB (editor reload does not switch path).
-static BootPreflightConfig resolveBootPreflightMode()
-{
+static BootPreflightConfig resolveBootPreflightMode() {
   const bool usbPresent = node.readUsbSense();
-  if (gHublinkDisable)
-  {
-    if (!usbPresent)
-    {
-      return {BootPreflightMode::Skip, 0, false};
+  if (gHublinkDisable) {
+    if (!usbPresent) {
+      return { BootPreflightMode::Skip, 0, false };
     }
-    return {BootPreflightMode::EditorWindow, kBootEditorWindowSeconds * 1000UL, true};
+    return { BootPreflightMode::EditorWindow, kBootEditorWindowSeconds * 1000UL, true };
   }
-  return {BootPreflightMode::SyncLoop, kBootHublinkMaxSeconds * 1000UL, usbPresent};
+  return { BootPreflightMode::SyncLoop, kBootHublinkMaxSeconds * 1000UL, usbPresent };
 }
 
-static bool pollSerialMetaEditor(bool &hublinkReady, bool rebeginHublink)
-{
-  if (!node.readUsbSense() || !Serial.available())
-  {
+static bool pollSerialMetaEditor(bool &hublinkReady, bool rebeginHublink) {
+  if (!node.readUsbSense() || !Serial.available()) {
     return false;
   }
 
   const char c = static_cast<char>(Serial.read());
-  if (c != 'e' && c != 'E')
-  {
+  if (c != 'e' && c != 'E') {
     return false;
   }
 
-  while (Serial.available())
-  {
+  while (Serial.available()) {
     const char trailing = static_cast<char>(Serial.read());
-    if (trailing != '\r' && trailing != '\n')
-    {
+    if (trailing != '\r' && trailing != '\n') {
       break;
     }
   }
 
   metaEditor.enterNow(node.sd(), Serial, &node);
   (void)reloadMetaFromSd();
-  if (rebeginHublink)
-  {
+  if (rebeginHublink) {
     hublinkReady = beginHublinkForBeam();
   }
   return true;
 }
 
 static void waitInterSyncDelayWithMetaPoll(bool &hublinkReady, uint32_t delayMs, bool pollEditor,
-                                           bool rebeginHublink)
-{
+                                           bool rebeginHublink) {
   const uint32_t startMs = millis();
-  while (!gBootProceed && (millis() - startMs) < delayMs)
-  {
-    if (pollEditor)
-    {
+  while (!gBootProceed && (millis() - startMs) < delayMs) {
+    if (pollEditor) {
       pollSerialMetaEditor(hublinkReady, rebeginHublink);
     }
     delay(10);
@@ -573,11 +486,9 @@ static void waitInterSyncDelayWithMetaPoll(bool &hublinkReady, uint32_t delayMs,
 }
 
 /// LED-on slot: BLE sync on SyncLoop path, timed hold on EditorWindow (same duration).
-static bool runBootPreflightActiveSlot(BootPreflightMode mode, bool hublinkReady)
-{
+static bool runBootPreflightActiveSlot(BootPreflightMode mode, bool hublinkReady) {
   setStatusLeds(true);
-  if (mode == BootPreflightMode::SyncLoop && hublinkReady)
-  {
+  if (mode == BootPreflightMode::SyncLoop && hublinkReady) {
     return runHublinkSyncWindow(kBootHublinkSyncSeconds);
   }
   delay(static_cast<uint32_t>(kBootHublinkSyncSeconds) * 1000UL);
@@ -585,31 +496,25 @@ static bool runBootPreflightActiveSlot(BootPreflightMode mode, bool hublinkReady
 }
 
 static void runBootPreflightCycle(BootPreflightMode mode, bool pollEditor, bool rebeginHublink,
-                                  bool &hublinkReady, bool &syncSucceeded)
-{
+                                  bool &hublinkReady, bool &syncSucceeded) {
   const bool syncOk = runBootPreflightActiveSlot(mode, hublinkReady);
   setStatusLeds(false);
 
-  if (mode == BootPreflightMode::SyncLoop && syncOk)
-  {
+  if (mode == BootPreflightMode::SyncLoop && syncOk) {
     syncSucceeded = true;
     Serial.println(F("BEAMv3: Hublink sync succeeded"));
-  }
-  else if (!gBootProceed)
-  {
+  } else if (!gBootProceed) {
     waitInterSyncDelayWithMetaPoll(hublinkReady, kBootHublinkOffDelayMs, pollEditor, rebeginHublink);
   }
 }
 
-static void powerDownPeripherals()
-{
+static void powerDownPeripherals() {
   setStatusLeds(false);
   node.sd().end();
   node.setExternalRailsEnabled(false);
 }
 
-static void enterShelfMode()
-{
+static void enterShelfMode() {
   Serial.println(F("BEAMv3: shelf mode — deep sleep until reset"));
   Serial.flush();
   detachBootButtonIsr();
@@ -621,31 +526,26 @@ static void enterShelfMode()
   esp_deep_sleep_start();
 }
 
-static void configureBootLightSleepWake()
-{
+static void configureBootLightSleepWake() {
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(kBootChirpLightSleepMs) * 1000ULL);
   gpio_wakeup_enable(static_cast<gpio_num_t>(raven::PIN_BOOT_BUTTON), GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
 }
 
-static void disableLightSleepWakeSources()
-{
+static void disableLightSleepWakeSources() {
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
 }
 
 /// Chirp wait: light sleep between blinks; GPIO wake or LOW read = press, then poll for release.
 /// Does not use the CHANGE ISR (edges are unreliable across light sleep).
-static void waitBootReleaseForLogging()
-{
+static void waitBootReleaseForLogging() {
   Serial.println(F("BEAMv3: press and release BOOT to start logging."));
   pinMode(raven::PIN_BOOT_BUTTON, INPUT_PULLUP);
 
   const uint32_t startMs = millis();
-  for (;;)
-  {
-    if ((millis() - startMs) >= kBootWaitTimeoutMs)
-    {
+  for (;;) {
+    if ((millis() - startMs) >= kBootWaitTimeoutMs) {
       enterShelfMode();
     }
 
@@ -653,8 +553,7 @@ static void waitBootReleaseForLogging()
     delay(kBootChirpBlinkMs);
     setStatusLeds(false);
 
-    if (digitalRead(raven::PIN_BOOT_BUTTON) == LOW)
-    {
+    if (digitalRead(raven::PIN_BOOT_BUTTON) == LOW) {
       ensureBootButtonReleased();
       return;
     }
@@ -664,9 +563,7 @@ static void waitBootReleaseForLogging()
     disableLightSleepWakeSources();
 
     // GPIO wake counts as press even if the release already happened during wake latency.
-    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO ||
-        digitalRead(raven::PIN_BOOT_BUTTON) == LOW)
-    {
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO || digitalRead(raven::PIN_BOOT_BUTTON) == LOW) {
       ensureBootButtonReleased();
       return;
     }
@@ -674,8 +571,7 @@ static void waitBootReleaseForLogging()
 }
 
 /// Preflight (sync / editor / skip) with BOOT ISR; chirp wait polls BOOT after GPIO wake.
-static void waitBootReleaseWithHublinkSync()
-{
+static void waitBootReleaseWithHublinkSync() {
   pinMode(raven::PIN_LED_GREEN, OUTPUT);
   pinMode(raven::PIN_LED_BLUE, OUTPUT);
   attachBootButtonIsr();
@@ -685,16 +581,11 @@ static void waitBootReleaseWithHublinkSync()
   bool hublinkReady = false;
   bool syncSucceeded = false;
 
-  if (preflight.mode == BootPreflightMode::Skip)
-  {
+  if (preflight.mode == BootPreflightMode::Skip) {
     Serial.println(F("BEAMv3: preflight skipped (hublink disabled, no USB)"));
-  }
-  else if (preflight.mode == BootPreflightMode::EditorWindow)
-  {
+  } else if (preflight.mode == BootPreflightMode::EditorWindow) {
     Serial.println(F("BEAMv3: editor window (10s) — press BOOT to skip to logging."));
-  }
-  else
-  {
+  } else {
     Serial.println(F("BEAMv3: Hublink sync — press and release BOOT to skip to logging."));
     hublinkReady = beginHublinkForBeam();
   }
@@ -702,29 +593,22 @@ static void waitBootReleaseWithHublinkSync()
   const bool rebeginHublink = preflight.mode == BootPreflightMode::SyncLoop;
   const uint32_t phaseStartMs = millis();
 
-  while (!gBootProceed && !syncSucceeded &&
-         preflight.budgetMs > 0 && (millis() - phaseStartMs) < preflight.budgetMs)
-  {
+  while (!gBootProceed && !syncSucceeded && preflight.budgetMs > 0 && (millis() - phaseStartMs) < preflight.budgetMs) {
     runBootPreflightCycle(preflight.mode, preflight.pollEditor, rebeginHublink, hublinkReady,
                           syncSucceeded);
-    if (gBootProceed || syncSucceeded)
-    {
+    if (gBootProceed || syncSucceeded) {
       break;
     }
-    if ((millis() - phaseStartMs) >= preflight.budgetMs)
-    {
+    if ((millis() - phaseStartMs) >= preflight.budgetMs) {
       break;
     }
   }
 
-  if (!gBootProceed && !syncSucceeded && preflight.mode == BootPreflightMode::SyncLoop &&
-      (millis() - phaseStartMs) >= preflight.budgetMs)
-  {
+  if (!gBootProceed && !syncSucceeded && preflight.mode == BootPreflightMode::SyncLoop && (millis() - phaseStartMs) >= preflight.budgetMs) {
     Serial.println(F("BEAMv3: Hublink sync timed out (120s)"));
   }
 
-  if (!gBootProceed)
-  {
+  if (!gBootProceed) {
     // Chirp wait polls BOOT; detach ISR so CHANGE edges across light sleep cannot race.
     detachBootButtonIsr();
     waitBootReleaseForLogging();
@@ -735,11 +619,9 @@ static void waitBootReleaseWithHublinkSync()
   setStatusLeds(false);
 }
 
-static bool resolveActiveLogPath(bool isWakeFromSleep, String &outPath)
-{
+static bool resolveActiveLogPath(bool isWakeFromSleep, String &outPath) {
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid())
-  {
+  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid()) {
     Serial.println(F("BEAMv3: RTC invalid — cannot resolve log path"));
     return false;
   }
@@ -750,23 +632,19 @@ static bool resolveActiveLogPath(bool isWakeFromSleep, String &outPath)
   naming.isWakeFromSleep = isWakeFromSleep;
 
   outPath = raven::resolveBeamLogFilePath(node.sd(), naming, rtc.now);
-  if (outPath.length() == 0)
-  {
+  if (outPath.length() == 0) {
     Serial.println(F("BEAMv3: no available log filename"));
     return false;
   }
   return true;
 }
 
-static bool ensureBeamLogFile(bool isWakeFromSleep)
-{
-  if (!resolveActiveLogPath(isWakeFromSleep, gActiveLogPath))
-  {
+static bool ensureBeamLogFile(bool isWakeFromSleep) {
+  if (!resolveActiveLogPath(isWakeFromSleep, gActiveLogPath)) {
     return false;
   }
 
-  if (!raven::BeamCsvLogger::ensureLogFile(node.sd(), gActiveLogPath.c_str()))
-  {
+  if (!raven::BeamCsvLogger::ensureLogFile(node.sd(), gActiveLogPath.c_str())) {
     Serial.println(F("BEAMv3: failed to create log file"));
     return false;
   }
@@ -775,26 +653,22 @@ static bool ensureBeamLogFile(bool isWakeFromSleep)
   return true;
 }
 
-static void reportLogResult(bool ok, const String &row)
-{
-  if (!node.readUsbSense())
-  {
+static void reportLogResult(bool ok, const String &row) {
+  if (!node.readUsbSense()) {
     return;
   }
 
   Serial.println(ok ? F("BEAMv3: log write OK") : F("BEAMv3: log write FAILED"));
   Serial.print(F("  path: "));
   Serial.println(gActiveLogPath);
-  if (ok && row.length() > 0)
-  {
+  if (ok && row.length() > 0) {
     Serial.print(F("  row: "));
     Serial.println(row);
   }
   Serial.flush();
 }
 
-static void fillBeamLogSample(raven::BeamLogSample &out, bool isWakeFromSleep)
-{
+static void fillBeamLogSample(raven::BeamLogSample &out, bool isWakeFromSleep) {
   const uint16_t activityCount = node.motionCounter().motionCount();
   const uint16_t inactivityCount = node.motionCounter().inactivityCount();
 
@@ -808,8 +682,7 @@ static void fillBeamLogSample(raven::BeamLogSample &out, bool isWakeFromSleep)
   out.inactivityPercent = 0.0;
 
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid())
-  {
+  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid()) {
     out.year = rtc.now.year();
     out.month = rtc.now.month();
     out.day = rtc.now.day();
@@ -817,24 +690,19 @@ static void fillBeamLogSample(raven::BeamLogSample &out, bool isWakeFromSleep)
     out.minute = rtc.now.minute();
     out.second = rtc.now.second();
 
-    if (isWakeFromSleep && gSleepStartUnix > 0)
-    {
+    if (isWakeFromSleep && gSleepStartUnix > 0) {
       const uint32_t nowUnix = rtc.now.unixtime();
       const double elapsedSeconds =
-          (nowUnix > gSleepStartUnix) ? static_cast<double>(nowUnix - gSleepStartUnix) : 0.0;
+        (nowUnix > gSleepStartUnix) ? static_cast<double>(nowUnix - gSleepStartUnix) : 0.0;
       const double activeSeconds = static_cast<double>(activityCount);
-      if (elapsedSeconds > 0.0)
-      {
+      if (elapsedSeconds > 0.0) {
         out.activityPercent = std::min(1.0, activeSeconds / elapsedSeconds);
       }
-      if (gInactivityPeriodSeconds > 0)
-      {
+      if (gInactivityPeriodSeconds > 0) {
         const double inactiveSeconds =
-            static_cast<double>(inactivityCount) *
-            static_cast<double>(gInactivityPeriodSeconds);
+          static_cast<double>(inactivityCount) * static_cast<double>(gInactivityPeriodSeconds);
         const double denom = inactiveSeconds + activeSeconds;
-        if (denom > 0.0)
-        {
+        if (denom > 0.0) {
           out.inactivityPercent = std::min(1.0, inactiveSeconds / denom);
         }
       }
@@ -842,30 +710,25 @@ static void fillBeamLogSample(raven::BeamLogSample &out, bool isWakeFromSleep)
   }
 
   const raven::BatteryReading batt = node.powerGauge().readSample();
-  if (batt.status == raven::ServiceStatus::Ok)
-  {
+  if (batt.status == raven::ServiceStatus::Ok) {
     out.batteryVoltage = batt.voltageV;
   }
 
   const raven::EnvReading env = node.environment().readSample();
-  if (env.status == raven::ServiceStatus::Ok)
-  {
+  if (env.status == raven::ServiceStatus::Ok) {
     out.temperatureC = env.temperatureC;
     out.pressureHpa = env.pressureHpa;
     out.humidityPct = env.humidityPct;
   }
 
   const raven::LightReading light = node.light().readSample();
-  if (light.status == raven::ServiceStatus::Ok)
-  {
+  if (light.status == raven::ServiceStatus::Ok) {
     out.lux = light.lux;
   }
 }
 
-static void logUlpCountersIfUsb()
-{
-  if (!node.readUsbSense())
-  {
+static void logUlpCountersIfUsb() {
+  if (!node.readUsbSense()) {
     return;
   }
   Serial.print(F("BEAMv3: ULP activity_count="));
@@ -879,45 +742,38 @@ static void logUlpCountersIfUsb()
   Serial.flush();
 }
 
-static bool appendBeamLogRow(bool isWakeFromSleep, String &rowOut)
-{
+static bool appendBeamLogRow(bool isWakeFromSleep, String &rowOut) {
   rowOut = "";
   raven::BeamLogSample sample;
   fillBeamLogSample(sample, isWakeFromSleep);
 
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid())
-  {
+  if (rtc.status != raven::ServiceStatus::Ok || !rtc.now.isValid()) {
     Serial.println(F("BEAMv3: skip log — RTC invalid"));
     return false;
   }
 
   String logPath = gActiveLogPath;
-  if (logPath.length() == 0)
-  {
-    if (!resolveActiveLogPath(isWakeFromSleep, logPath))
-    {
+  if (logPath.length() == 0) {
+    if (!resolveActiveLogPath(isWakeFromSleep, logPath)) {
       return false;
     }
     gActiveLogPath = logPath;
   }
 
-  if (!raven::BeamCsvLogger::ensureLogFile(node.sd(), logPath.c_str()))
-  {
+  if (!raven::BeamCsvLogger::ensureLogFile(node.sd(), logPath.c_str())) {
     Serial.println(F("BEAMv3: failed to ensure log file before append"));
     return false;
   }
 
   rowOut = raven::BeamCsvLogger::formatRow(sample);
 
-  if (node.sd().appendLine(logPath.c_str(), rowOut) != raven::ServiceStatus::Ok)
-  {
+  if (node.sd().appendLine(logPath.c_str(), rowOut) != raven::ServiceStatus::Ok) {
     Serial.println(F("BEAMv3: failed to append CSV row"));
     return false;
   }
 
-  if (sample.activityCount > 0)
-  {
+  if (sample.activityCount > 0) {
     digitalWrite(raven::PIN_LED_GREEN, HIGH);
     delay(100);
     digitalWrite(raven::PIN_LED_GREEN, LOW);
@@ -928,8 +784,7 @@ static bool appendBeamLogRow(bool isWakeFromSleep, String &rowOut)
   return true;
 }
 
-static void enterDeepSleep()
-{
+static void enterDeepSleep() {
   node.motionCounter().setInactivityPeriod(static_cast<uint16_t>(gInactivityPeriodSeconds));
   node.motionCounter().begin(static_cast<gpio_num_t>(raven::PIN_AUX_GPIO1));
 
@@ -943,14 +798,12 @@ static void enterDeepSleep()
   Serial.flush();
 
   const raven::RtcReading rtc = node.rtc().readSample();
-  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid())
-  {
+  if (rtc.status == raven::ServiceStatus::Ok && rtc.now.isValid()) {
     gSleepStartUnix = rtc.now.unixtime();
   }
 
   node.motionCounter().clearCount();
-  if (!node.motionCounter().start())
-  {
+  if (!node.motionCounter().start()) {
     Serial.println(F("BEAMv3: ULP start failed; halting."));
     errorBlinkForever();
   }
@@ -958,13 +811,11 @@ static void enterDeepSleep()
   esp_deep_sleep_start();
 }
 
-void setup()
-{
+void setup() {
   Serial.begin(115200);
   Serial.print(F("BEAMv3 firmware "));
   Serial.println(kLibraryVersion);
-  if (node.readUsbSense())
-  {
+  if (node.readUsbSense()) {
     delay(kUsbSerialSettleMs);
   }
 
@@ -972,15 +823,12 @@ void setup()
   const bool isPowerOnReset = (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED);
   const bool isTimerWake = node.isTimerWake();
 
-  if (!initBeamPreEditor())
-  {
+  if (!initBeamPreEditor()) {
     errorBlinkForever();
   }
 
-  if (isPowerOnReset)
-  {
-    if (!reloadMetaFromSd())
-    {
+  if (isPowerOnReset) {
+    if (!reloadMetaFromSd()) {
       errorBlinkForever();
     }
     showBatteryBootIndicator();
@@ -988,27 +836,22 @@ void setup()
     Serial.println(F("BEAMv3: boot gate complete"));
   }
 
-  if (!finalizeBeamCoreAfterMeta())
-  {
+  if (!finalizeBeamCoreAfterMeta()) {
     errorBlinkForever();
   }
 
-  if (!initBeamLogging())
-  {
+  if (!initBeamLogging()) {
     errorBlinkForever();
   }
 
   applyRandomWakeDelay();
 
-  if (isTimerWake)
-  {
+  if (isTimerWake) {
     Serial.println(F("BEAMv3: preparing log file"));
     Serial.flush();
 
-    if (!ensureBeamLogFile(true))
-    {
-      if (node.readUsbSense())
-      {
+    if (!ensureBeamLogFile(true)) {
+      if (node.readUsbSense()) {
         reportLogResult(false, String());
       }
       errorBlinkForever();
@@ -1031,7 +874,6 @@ void setup()
   enterDeepSleep();
 }
 
-void loop()
-{
+void loop() {
   // setup() never returns (esp_deep_sleep_start). loop() is intentionally empty.
 }
